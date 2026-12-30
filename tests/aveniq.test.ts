@@ -227,7 +227,7 @@ describe('Google Workspace OAuth & live API adapters', () => {
             token_type: 'Bearer',
           }), { status: 200, headers: { 'Content-Type': 'application/json' } });
         }
-        if (url.includes('/calendar/v3/calendars/primary/events?maxResults=1')) {
+        if (url.endsWith('/calendar/v3/calendars/primary/events?maxResults=1')) {
           assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer calendar-access-test');
           return new Response(JSON.stringify({ items: [] }), { status: 200 });
         }
