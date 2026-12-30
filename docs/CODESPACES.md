@@ -67,7 +67,7 @@ Crie estes quatro **Codespaces secrets**, permitindo acesso ao repositório `Hen
 | `GOOGLE_REDIRECT_URI` | URL pública completa da porta 3001 terminando em `/api/connectors/oauth/google/callback` |
 | `AVENIQ_ENCRYPTION_KEY` | Chave persistente de 64 caracteres hexadecimais, gerada com `openssl rand -hex 32` |
 
-Reinicie o Codespace depois de cadastrar os três segredos. A aplicação encaminha o retorno OAuth para a origem pública da interface que iniciou a autorização.
+Reinicie o Codespace depois de cadastrar os quatro segredos. A aplicação encaminha o retorno OAuth para a origem pública da interface que iniciou a autorização.
 
 **Escopos solicitados, separados por serviço:**
 - Google Calendar: `https://www.googleapis.com/auth/calendar.events.readonly`.
