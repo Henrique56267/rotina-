@@ -26,9 +26,9 @@ function isAllowedOrigin(origin: string | undefined): boolean {
     const parsed = new URL(origin);
     const isLocalVite = parsed.protocol === 'http:' &&
       ['localhost', '127.0.0.1'].includes(parsed.hostname) &&
-      ['5173', '5174'].includes(parsed.port);
+      /^51[0-9]{2}$/.test(parsed.port);
     const isCodespacesForwardedPort = parsed.protocol === 'https:' &&
-      /^[a-z0-9-]+-\d+\.app\\.github\\.dev$/i.test(parsed.hostname);
+      /^[a-z0-9-]+(?:-\d+\.app)?\.github\.dev$/i.test(parsed.hostname);
     return isLocalVite || isCodespacesForwardedPort;
   } catch {
     return false;
