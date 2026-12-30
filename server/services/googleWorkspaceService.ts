@@ -32,7 +32,8 @@ function googleOAuthConfigured(): boolean {
   return Boolean(
     config.oauth.google.clientId &&
     config.oauth.google.clientSecret &&
-    config.oauth.google.redirectUri
+    config.oauth.google.redirectUri &&
+    config.hasPersistentEncryptionKey
   );
 }
 
