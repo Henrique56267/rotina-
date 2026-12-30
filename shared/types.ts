@@ -85,8 +85,8 @@ export interface ConnectorCatalogItem {
   id: string; name: string; category: ConnectorCategory; description: string;
   authType: 'oauth2' | 'api_token' | 'public_api'; envKeysRequired: string[]; configuredOnServer: boolean;
   readCapabilities: string[]; writeCapabilities: string[]; privacyDisclosure: string; scopes: string[];
-  docsUrl: string; status: ConnectorStatus; accountLabel: string | null; lastCheckedAt: string | null;
-  lastError: string | null; supportsUserToken: boolean;
+  docsUrl: string; status: ConnectorStatus; implementationStatus: 'ready' | 'partial' | 'planned';
+  accountLabel: string | null; lastCheckedAt: string | null; lastError: string | null; supportsUserToken: boolean;
 }
 export interface ProactiveAlert {
   id: string; type: 'upcoming_event' | 'overdue_task' | 'schedule_conflict' | 'document_deadline' | 'pending_approval' | 'routine_overload' | 'project_deadline';
