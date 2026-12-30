@@ -35,6 +35,14 @@ Não cole essas chaves no chat, em arquivos versionados, no frontend ou em coman
 
 Alternativa apenas para desenvolvimento local: copie `.env.example` para `.env` e preencha as variáveis no servidor. O arquivo `.env` está no `.gitignore`; confirme isso antes de qualquer commit.
 
+Antes de armazenar tokens OAuth, crie também o segredo persistente `AVENIQ_ENCRYPTION_KEY`. Gere o valor no terminal com:
+
+```bash
+openssl rand -hex 32
+```
+
+Copie o valor diretamente para GitHub → Settings → Codespaces → Codespaces secrets. **Não o envie no chat nem faça commit dele.** Sem essa chave, a AVENIQ bloqueia o início do OAuth para evitar armazenar credenciais que ficariam ilegíveis depois de reiniciar o Codespace.
+
 ## 3. Habilitar Google Calendar e Gmail
 
 A conexão do Google usa OAuth 2.0 Authorization Code no servidor. Configure uma vez um cliente OAuth do tipo **Web application** no Google Cloud Console:
@@ -50,13 +58,14 @@ A conexão do Google usa OAuth 2.0 Authorization Code no servidor. Configure uma
 
 Para localizar a URL correta, abra a aba **Ports** do Codespaces, copie a URL encaminhada da porta **3001** e acrescente o caminho acima. Não use a URL da porta 5173 como callback.
 
-Crie estes três **Codespaces secrets**, permitindo acesso ao repositório `Henrique56267/rotina-`:
+Crie estes quatro **Codespaces secrets**, permitindo acesso ao repositório `Henrique56267/rotina-`:
 
 | Nome | Valor |
 |---|---|
 | `GOOGLE_CLIENT_ID` | Client ID criado no Google Cloud |
 | `GOOGLE_CLIENT_SECRET` | Client secret do mesmo cliente |
 | `GOOGLE_REDIRECT_URI` | URL pública completa da porta 3001 terminando em `/api/connectors/oauth/google/callback` |
+| `AVENIQ_ENCRYPTION_KEY` | Chave persistente de 64 caracteres hexadecimais, gerada com `openssl rand -hex 32` |
 
 Reinicie o Codespace depois de cadastrar os três segredos. A aplicação encaminha o retorno OAuth para a origem pública da interface que iniciou a autorização.
 
