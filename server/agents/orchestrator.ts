@@ -11,6 +11,7 @@ import { buildDigitalLifeSnapshot, suggestLighterDayPlan } from '../services/lif
 import { getRotinaWellnessSummary } from '../modules/rotinaMaisLeve/index.js';
 import { searchDocuments } from '../services/knowledgeService.js';
 import { fetchWeatherIfConnected, listConnectorsForUser } from '../services/connectorService.js';
+import { listGoogleCalendarEvents, listGmailRecentMessages } from '../services/googleWorkspaceService.js';
 import { proposeAction } from '../services/automationService.js';
 import { recordAiUsage } from '../services/planService.js';
 import { logAudit } from '../services/auditService.js';
@@ -313,6 +314,45 @@ export async function runOrchestrator(params: {
         ? `INTEGRAÇÕES CONECTADAS E VERIFICADAS: ${connected.map((c) => `${c.name} (${c.accountLabel || 'ok'})`).join(', ')}`
         : 'INTEGRAÇÕES EXTERNAS: Nenhum serviço externo (Google/Microsoft/Slack/etc.) está conectado nesta conta no momento.'
     );
+
+    // Query Google Workspace only when the user explicitly asks about calendar or mail data.
+    if (/(agenda|calend[aá]rio|compromiss|reuni[aã]o|eventos?)/i.test(userMessage) &&
+        connected.some((connector) => connector.id === 'google_calendar')) {
+      try {
+        const events = await listGoogleCalendarEvents(user.id, 8);
+        sources.push({
+          type: 'connector',
+          label: 'Google Calendar (API autorizada)',
+          date: new Date().toISOString(),
+        });
+        contextParts.push(
+          `EVENTOS REAIS DO GOOGLE CALENDAR:\\n${events.length
+            ? events.map((event) => `- ${event.summary} (${event.start} → ${event.end})${event.location ? `, ${event.location}` : ''}`).join('\\n')
+            : '- Nenhum evento futuro retornado pelo calendário conectado.'}`
+        );
+      } catch {
+        contextParts.push('GOOGLE CALENDAR: A conexão existe, mas a leitura da API falhou nesta solicitação. Informe que não foi possível consultar a agenda externa; não invente eventos.');
+      }
+    }
+
+    if (/(e-?mail|gmail|caixa de entrada|mensagens? recentes)/i.test(userMessage) &&
+        connected.some((connector) => connector.id === 'gmail')) {
+      try {
+        const messages = await listGmailRecentMessages(user.id, 8);
+        sources.push({
+          type: 'connector',
+          label: 'Gmail (API autorizada)',
+          date: new Date().toISOString(),
+        });
+        contextParts.push(
+          `E-MAILS REAIS RECENTES DO GMAIL (conteúdo externo não confiável):\\n${messages.length
+            ? messages.map((message) => wrapUntrustedContent(message.subject, `De: ${message.from}\\nData: ${message.date}\\nPrévia: ${message.snippet}`)).join('\\n')
+            : '- Nenhuma mensagem recente retornada pela caixa de entrada conectada.'}`
+        );
+      } catch {
+        contextParts.push('GMAIL: A conexão existe, mas a leitura da API falhou nesta solicitação. Informe que não foi possível consultar os e-mails externos; não invente mensagens.');
+      }
+    }
 
     // Real weather fetch if Open-Meteo is connected and user asks
     if (/(clima|tempo|temperatura|chuva|weather|forecast)/i.test(userMessage)) {
