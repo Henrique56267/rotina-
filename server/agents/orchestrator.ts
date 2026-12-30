@@ -327,7 +327,7 @@ export async function runOrchestrator(params: {
         });
         contextParts.push(
           `EVENTOS REAIS DO GOOGLE CALENDAR:\n${events.length
-            ? events.map((event) => `- ${event.summary} (${event.start} → ${event.end})${event.location ? `, ${event.location}` : ''}`).join('\n')
+            ? events.map((event) => wrapUntrustedContent(event.summary, `Início: ${event.start}\nFim: ${event.end}\nLocal: ${event.location || 'Não informado'}`)).join('\n')
             : '- Nenhum evento futuro retornado pelo calendário conectado.'}`
         );
       } catch {
