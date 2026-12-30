@@ -2,7 +2,8 @@ import { config } from '../config.js';
 import { getDb } from '../db/index.js';
 import { generateId } from '../security/crypto.js';
 import { checkPromptInjection, wrapUntrustedContent } from '../security/promptGuard.js';
-import { selectActiveProvider } from '../ai/router.js';
+import { selectProviderChain } from '../ai/router.js';
+import type { AIProviderAdapter, StreamRequest, StreamResult } from '../ai/types.js';
 import { AGENT_REGISTRY, routeAgentsForQuery } from './registry.js';
 import { detectLocaleFromMessage, formatLocalDateTime, getLanguageName } from '../services/i18n.js';
 import { searchMemories } from '../services/memoryService.js';
@@ -336,37 +337,60 @@ export async function runOrchestrator(params: {
       emit({ type: 'sources', data: { sources } });
     }
 
-    const activeProvider = selectActiveProvider();
+    const providerChain = selectProviderChain();
+    let activeProvider: AIProviderAdapter | null = null;
+    let successfulResult: StreamResult | null = null;
 
-    if (activeProvider) {
+    const systemPrompt = buildSystemPrompt({
+      user,
+      locale: detectedLocale,
+      agents: agentsUsed,
+      contextText: contextParts.join('\n\n'),
+      safetyWarning: safetyCheck.flagged,
+    });
+    const providerRequest: StreamRequest = {
+      systemPrompt,
+      messages: [
+        ...history.slice(-12),
+        { role: 'user', content: safetyCheck.sanitized },
+      ],
+      locale: detectedLocale,
+      signal: controller.signal,
+    };
+
+    // Retry another configured cloud LLM only before the first response token.
+    // Never concatenate partial answers from different models.
+    for (const candidate of providerChain) {
+      if (controller.signal.aborted) break;
       emit({
         type: 'status',
-        data: { state: 'executing', label: `${activeProvider.label} (${activeProvider.model})` },
-      });
-      const systemPrompt = buildSystemPrompt({
-        user,
-        locale: detectedLocale,
-        agents: agentsUsed,
-        contextText: contextParts.join('\n\n'),
-        safetyWarning: safetyCheck.flagged,
+        data: { state: 'executing', label: `${candidate.label} (${candidate.model})` },
       });
 
-      const result = await activeProvider.streamChat(
-        {
-          systemPrompt,
-          messages: [
-            ...history.slice(-12),
-            { role: 'user', content: safetyCheck.sanitized },
-          ],
-          locale: detectedLocale,
-          signal: controller.signal,
-        },
-        (token) => {
+      try {
+        const candidateResult = await candidate.streamChat(providerRequest, (token) => {
           responseText += token;
           emit({ type: 'token', data: { text: token } });
+        });
+        if (!responseText && candidateResult.text) {
+          responseText = candidateResult.text;
+          emit({ type: 'token', data: { text: candidateResult.text } });
         }
-      );
+        if (!responseText.trim()) throw new Error('O provedor retornou uma resposta vazia.');
+        activeProvider = candidate;
+        successfulResult = candidateResult;
+        break;
+      } catch (providerError) {
+        if (controller.signal.aborted || responseText.length > 0) throw providerError;
+        emit({
+          type: 'status',
+          data: { state: 'executing', label: `${candidate.label} indisponível; tentando o próximo provedor...` },
+        });
+      }
+    }
 
+    if (activeProvider && successfulResult) {
+      const result = successfulResult;
       providerId = result.provider;
       modelId = result.model;
       recordAiUsage({
@@ -378,7 +402,12 @@ export async function runOrchestrator(params: {
       });
 
       // Extract optional structured action proposal from LLM response
-      const actionMatch = responseText.match(/```aveniq-action\s*([\s\S]*?)```/);
+      const fence = String.fromCharCode(96, 96, 96);
+      const actionStart = responseText.indexOf(fence + 'aveniq-action');
+      const payloadStart = actionStart >= 0 ? actionStart + fence.length + 'aveniq-action'.length : -1;
+      const actionEnd = payloadStart >= 0 ? responseText.indexOf(fence, payloadStart) : -1;
+      const actionPayload = actionEnd > payloadStart ? responseText.slice(payloadStart, actionEnd).trim() : '';
+      const actionMatch = actionPayload ? { 1: actionPayload } : null;
       if (actionMatch?.[1]) {
         try {
           const parsed = JSON.parse(actionMatch[1].trim()) as {
@@ -411,7 +440,7 @@ export async function runOrchestrator(params: {
       modelId = 'local-rules-v1';
       emit({
         type: 'status',
-        data: { state: 'executing', label: 'Motor Local Determinístico (sem chave LLM configurada)' },
+        data: { state: 'executing', label: providerChain.length ? 'Provedores em nuvem indisponíveis; usando motor local determinístico' : 'Motor Local Determinístico (sem chave LLM configurada)' },
       });
 
       const local = await runLocalDeterministicEngine({

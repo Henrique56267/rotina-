@@ -1,5 +1,8 @@
 import type { SupportedLocale } from '../../shared/types.js';
 
+export type AIProviderId = 'anthropic' | 'openai' | 'gemini' | 'groq' | 'local';
+export type ExternalAIProviderId = Exclude<AIProviderId, 'local'>;
+
 export interface ProviderMessage {
   role: 'user' | 'assistant';
   content: string;
@@ -14,7 +17,7 @@ export interface StreamRequest {
 }
 
 export interface StreamResult {
-  provider: 'anthropic' | 'openai' | 'local';
+  provider: AIProviderId;
   model: string;
   text: string;
   inputTokens?: number;
@@ -22,7 +25,7 @@ export interface StreamResult {
 }
 
 export interface AIProviderAdapter {
-  readonly id: 'anthropic' | 'openai' | 'local';
+  readonly id: ExternalAIProviderId;
   readonly label: string;
   readonly model: string;
   isConfigured(): boolean;

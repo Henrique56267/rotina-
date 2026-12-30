@@ -10,9 +10,14 @@ function resolveEphemeralSecret(envKey: string): string {
   if (isProduction) {
     throw new Error(`Missing required environment variable in production: ${envKey}`);
   }
-  // Ephemeral secret scoped strictly to this dev process so no secret is ever hardcoded.
   return crypto.randomBytes(32).toString('hex');
 }
+
+type LlmProviderId = 'anthropic' | 'openai' | 'gemini' | 'groq' | 'local';
+const allowedProviders: LlmProviderId[] = ['anthropic', 'openai', 'gemini', 'groq', 'local'];
+const requestedProvider = process.env.AVENIQ_PRIMARY_PROVIDER?.trim() as LlmProviderId | undefined;
+const primaryProvider: LlmProviderId =
+  requestedProvider && allowedProviders.includes(requestedProvider) ? requestedProvider : 'gemini';
 
 export const config = {
   port: Number(process.env.PORT || 3001),
@@ -26,10 +31,7 @@ export const config = {
   encryptionKeyRaw: resolveEphemeralSecret('AVENIQ_ENCRYPTION_KEY'),
   sessionCookieName: 'aveniq_session',
   sessionTtlDays: 14,
-  primaryProvider: (process.env.AVENIQ_PRIMARY_PROVIDER || 'anthropic') as
-    | 'anthropic'
-    | 'openai'
-    | 'local',
+  primaryProvider,
   anthropic: {
     apiKey: process.env.ANTHROPIC_API_KEY?.trim() || '',
     model: process.env.ANTHROPIC_MODEL?.trim() || 'claude-sonnet-4-20250514',
@@ -39,6 +41,16 @@ export const config = {
     apiKey: process.env.OPENAI_API_KEY?.trim() || '',
     model: process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini',
     baseUrl: (process.env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1').replace(/\/$/, ''),
+  },
+  gemini: {
+    apiKey: process.env.GEMINI_API_KEY?.trim() || '',
+    model: process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
+    baseUrl: (process.env.GEMINI_BASE_URL?.trim() || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, ''),
+  },
+  groq: {
+    apiKey: process.env.GROQ_API_KEY?.trim() || '',
+    model: process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-20b',
+    baseUrl: (process.env.GROQ_BASE_URL?.trim() || 'https://api.groq.com/openai/v1').replace(/\/$/, ''),
   },
   agentLimits: {
     maxSteps: Math.max(1, Math.min(12, Number(process.env.AVENIQ_MAX_AGENT_STEPS || 6))),

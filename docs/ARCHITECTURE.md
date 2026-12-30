@@ -2,52 +2,64 @@
 
 ## Visão geral
 
-```text
 shared/types.ts                  Tipos compartilhados Frontend ↔ Backend
 server/
-  config.ts                      Variáveis de ambiente seguras (zero segredos no código)
+  config.ts                      Variáveis de ambiente seguras
   db/index.ts                    SQLite (node:sqlite) + migrações + WAL + foreign keys
   security/
     crypto.ts                    scrypt + timingSafeEqual + SHA-256 + AES-256-GCM
     auth.ts                      Sessões HttpOnly/Bearer + isolamento por user_id
     rateLimit.ts                 Limitador de taxa para auth e chat
-    promptGuard.ts               Defesa contra prompt injection e detecção de dados sensíveis
+    promptGuard.ts               Defesa contra prompt injection e dados sensíveis
   ai/
     types.ts                     Interface independente de provedor
-    providers/anthropic.ts       Adaptador real Anthropic Claude Messages API (SSE)
-    providers/openai.ts          Adaptador real OpenAI-compatível Chat Completions (SSE)
-    router.ts                    Seleção e diagnóstico honesto dos provedores
+    providers/anthropic.ts       Anthropic Claude Messages API (SSE)
+    providers/openai.ts          OpenAI-compatível Chat Completions (SSE)
+    providers/gemini.ts          Google Gemini Developer API (SSE)
+    providers/groq.ts            Groq Chat Completions (SSE)
+    router.ts                    Preferência, cadeia de fallback e status
   agents/
     registry.ts                  Definição dos 10 agentes especializados
-    orchestrator.ts              AVENIQ CORE: contexto mínimo, limites, SSE, AbortController
+    orchestrator.ts              AVENIQ CORE: contexto, limites, SSE e fallback seguro
   modules/
     rotinaMaisLeve/index.ts      Módulo independente de hábitos e carga leve
   services/
-    memoryService.ts             6 camadas, busca semântica, deduplicação, expiração
-    lifeService.ts               Tarefas, agenda, conflitos, projetos, contatos, vínculos
+    memoryService.ts             6 camadas, busca semântica, deduplicação e expiração
+    lifeService.ts               Tarefas, agenda, conflitos, projetos e contatos
     knowledgeService.ts          Notas/documentos com busca semântica e fontes
-    automationService.ts         Categorias A–D, idempotência, reautenticação, verificação
-    connectorService.ts          Catálogo e verificação real via APIs oficiais
-    proactiveService.ts          Alertas contextuais + horários silenciosos
-    privacyService.ts            Painel LGPD, exportação JSON, limpeza e exclusão
-    auditService.ts              Trilha completa de auditoria
-    planService.ts               Estrutura de cotas e metering (sem preços fictícios)
-    i18n.ts                      Detecção de idioma e formatação com fuso horário
-  routes/                        Rotas Express REST e SSE
+    automationService.ts         Categorias A–D, idempotência e verificação
+    connectorService.ts          Catálogo e verificação por APIs oficiais
+    proactiveService.ts          Alertas contextuais e horários silenciosos
+    privacyService.ts            Painel LGPD, exportação, limpeza e exclusão
+    auditService.ts              Trilha de auditoria
+    planService.ts               Cotas e metering
 src/
-  styles/aveniq.css              Design system AVENIQ (#071426, #1463F3, #00D4FF, #7657F6)
-  lib/api.ts & i18n.ts           Cliente REST/SSE e dicionário 8 idiomas
   components/                    AveniqOrb, MarkdownLite
-  views/                         11 telas funcionais conectadas às APIs reais
-tests/aveniq.test.ts             Suíte automatizada (node:test)
-```
+  views/                          Telas funcionais conectadas às APIs reais
+tests/
+  aveniq.test.ts                Testes de fluxos principais
+  ai-providers.test.ts           Testes de streaming Gemini/Groq e roteamento
 
-## Status por Fase
+## Roteamento de LLMs
 
-- **Fase 1 (Núcleo)**: Implementada (auth, chat streaming SSE, provedor Claude + OpenAI + motor local transparente, histórico).
-- **Fase 2 (Memória)**: Implementada (6 camadas, busca semântica, deduplicação, controle de validade e sensibilidade).
-- **Fase 3 (Voz e Idiomas)**: Implementada via Web Speech API no navegador com consentimento explícito e 8 idiomas.
-- **Fase 4 (Organização Pessoal)**: Implementada (tarefas, agenda, conflitos, plano dinâmico, Rotina Mais Leve, alertas proativos).
-- **Fase 5 (Integrações)**: Infraestrutura modular pronta. Verificação real pronta para Open-Meteo, GitHub, Notion, Telegram Bot API e Home Assistant. Conectores OAuth (Google, Microsoft, Slack, Dropbox, WhatsApp Business) aguardam configuração de credenciais OAuth no servidor.
-- **Fase 6 (Inteligência Proativa & Multiagente)**: Orquestrador 10 agentes, estados de execução, cancelamento real e governança Categorias A–D implementados.
-- **Fase 7 (Ecossistema)**: Arquitetura preparada para Home Assistant e expansão multi-plataforma (app nativo complementar para recursos que exigem permissões do SO).
+O AVENIQ LLM Router suporta Gemini, Groq, Anthropic e endpoints compatíveis com OpenAI. A preferência é definida por AVENIQ_PRIMARY_PROVIDER. Os provedores alternativos configurados são tentados em sequência somente antes de qualquer token ser enviado ao usuário. Uma falha após o início do streaming não alterna para outro modelo, evitando respostas duplicadas ou misturadas.
+
+Se todos os provedores em nuvem falharem antes do primeiro token, o motor determinístico local executa operações locais compatíveis e identifica explicitamente o modo utilizado. Ele não se apresenta como modelo generativo.
+
+## Status por fase
+
+- Núcleo: autenticação, chat SSE, agentes, histórico e motor local transparente.
+- Memória: seis camadas, busca local, deduplicação e controles de privacidade.
+- Voz e idiomas: Web Speech API com consentimento e oito idiomas.
+- Organização pessoal: tarefas, agenda, conflitos, Rotina Mais Leve e alertas.
+- Integrações: conectores verificáveis e base OAuth.
+- LLMs em nuvem: adaptadores Gemini, Groq, Anthropic e OpenAI-compatível; disponibilidade real depende de credenciais e cotas válidas.
+- Multiagente: orquestrador com dez agentes e governança de ações A–D.
+
+## Regras de publicação
+
+1. Nunca expor chaves de API no frontend ou no repositório.
+2. Configurar segredos persistentes no ambiente de hospedagem.
+3. Ativar HTTPS e cookies seguros em produção.
+4. Aplicar limites de uso por usuário e por provedor.
+5. Testar isolamento de usuários, fallback e cancelamento antes de cada publicação.
