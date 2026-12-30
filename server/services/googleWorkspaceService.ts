@@ -28,13 +28,17 @@ const SCOPES: Record<GoogleWorkspaceServiceId, string[]> = {
   gmail: ['https://www.googleapis.com/auth/gmail.readonly'],
 };
 
+function missingGoogleOAuthConfig(): string[] {
+  const missing: string[] = [];
+  if (!config.oauth.google.clientId) missing.push('GOOGLE_CLIENT_ID');
+  if (!config.oauth.google.clientSecret) missing.push('GOOGLE_CLIENT_SECRET');
+  if (!config.oauth.google.redirectUri) missing.push('GOOGLE_REDIRECT_URI');
+  if (!config.hasPersistentEncryptionKey) missing.push('AVENIQ_ENCRYPTION_KEY (persistente)');
+  return missing;
+}
+
 function googleOAuthConfigured(): boolean {
-  return Boolean(
-    config.oauth.google.clientId &&
-    config.oauth.google.clientSecret &&
-    config.oauth.google.redirectUri &&
-    config.hasPersistentEncryptionKey
-  );
+  return missingGoogleOAuthConfig().length === 0;
 }
 
 export function createGoogleAuthorizationUrl(
@@ -43,7 +47,7 @@ export function createGoogleAuthorizationUrl(
   returnOrigin: string
 ): string {
   if (!googleOAuthConfigured()) {
-    throw new Error('Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET e GOOGLE_REDIRECT_URI no servidor.');
+    throw new Error(`Configure no servidor: ${missingGoogleOAuthConfig().join(', ')}.`);
   }
 
   const db = getDb();
@@ -151,7 +155,7 @@ export async function completeGoogleOAuth(
   code: string,
   pending: PendingOAuthState
 ): Promise<{ accountLabel: string; connectorId: GoogleWorkspaceServiceId }> {
-  if (!googleOAuthConfigured()) throw new Error('A configuração OAuth do Google está incompleta.');
+  if (!googleOAuthConfigured()) throw new Error(`Configuração OAuth Google incompleta: ${missingGoogleOAuthConfig().join(', ')}.`);
 
   const body = new URLSearchParams({
     code,
