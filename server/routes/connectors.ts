@@ -38,6 +38,7 @@ function safeReturnOrigin(value: unknown): string {
 
 function googleResultRedirect(origin: string, status: 'success' | 'error', service?: string): string {
   const target = new URL('/', origin);
+  target.searchParams.set('view', 'connect');
   target.searchParams.set('google_oauth', status);
   if (service) target.searchParams.set('service', service);
   return target.toString();
