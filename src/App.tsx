@@ -48,7 +48,10 @@ export const App: React.FC = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [locale, setLocale] = useState<SupportedLocale>('pt-BR');
-  const [route, setRoute] = useState<RouteId>('chat');
+  const [route, setRoute] = useState<RouteId>(() => {
+    const requestedView = new URLSearchParams(window.location.search).get('view');
+    return requestedView === 'connect' ? 'connect' : 'chat';
+  });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [providers, setProviders] = useState<ProviderStatusInfo[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
