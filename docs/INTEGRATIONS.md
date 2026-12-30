@@ -40,7 +40,7 @@ Google Calendar e Gmail possuem fluxo OAuth 2.0 Authorization Code no backend:
 - Callback público de uso único: `GET /api/connectors/oauth/google/callback`.
 - Eventos do calendário: `GET /api/connectors/google/calendar/events?maxResults=10`.
 - Mensagens recentes do Gmail: `GET /api/connectors/google/gmail/messages?maxResults=10`.
-- Cada serviço solicita apenas seu escopo de leitura. Os tokens são armazenados criptografados com AES-256-GCM, renovados no servidor e vinculados ao usuário que iniciou o OAuth.
+- Cada serviço solicita apenas seu escopo de leitura. Os tokens são armazenados criptografados com AES-256-GCM, renovados no servidor e vinculados ao usuário que iniciou o OAuth. O fluxo exige `AVENIQ_ENCRYPTION_KEY` persistente; sem ela o OAuth é bloqueado.
 - Desconectar remove as credenciais locais e tenta revogar o token no Google.
 - A AVENIQ consulta Calendar quando a pergunta menciona agenda/eventos e consulta Gmail quando a pergunta menciona e-mails/caixa de entrada.
 
