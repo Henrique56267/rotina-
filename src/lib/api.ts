@@ -24,8 +24,10 @@ export async function apiRequest<T = unknown>(
   if (!res.ok) {
     let msg = `Erro HTTP ${res.status}`;
     try {
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { error?: string; detail?: string; errorId?: string };
       if (data.error) msg = data.error;
+      if (data.detail) msg += ` — detalhe técnico: ${data.detail}`;
+      if (data.errorId) msg += ` (referência: ${data.errorId})`;
     } catch {
       // keep default
     }
