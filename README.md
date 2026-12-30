@@ -49,6 +49,7 @@ npm run build
 ## Dependências externas opcionais
 
 Consulte:
+- [`docs/CODESPACES.md`](docs/CODESPACES.md) — executar a aplicação na nuvem pelo GitHub Codespaces, configurar segredos e validar o LLM ativo.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — arquitetura modular, agentes, camadas e fases.
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) — exatamente quais credenciais/OAuth faltam para cada provedor e conector.
 - [`docs/SECURITY_PRIVACY.md`](docs/SECURITY_PRIVACY.md) — controles de segurança, LGPD e limites operacionais.
