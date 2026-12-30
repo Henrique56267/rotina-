@@ -112,6 +112,35 @@ describe('API Auth, Isolation & Core Flows', () => {
     assert.equal(unauth.status, 401);
   });
 
+  it('returns client errors for invalid and unknown login credentials', async () => {
+    const invalid = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'email-invalido', password: 'x' }),
+    });
+    assert.equal(invalid.status, 400);
+
+    const unknown = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'diagnostico-inexistente@example.invalid',
+        password: 'senha-teste-123',
+      }),
+    });
+    assert.equal(unknown.status, 401);
+    const payload = (await unknown.json()) as { error: string };
+    assert.equal(payload.error, 'E-mail ou senha incorretos.');
+  });
+
+  it('allows the actual Vite development port through CORS', async () => {
+    const response = await fetch(`${baseUrl}/api/health`, {
+      headers: { Origin: 'http://localhost:5174' },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('access-control-allow-origin'), 'http://localhost:5174');
+  });
+
   it('registers two isolated users and enforces data isolation', async () => {
     const resA = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
