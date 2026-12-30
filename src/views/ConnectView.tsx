@@ -39,6 +39,7 @@ export const ConnectView: React.FC = () => {
     if (oauthResult) {
       params.delete('google_oauth');
       params.delete('service');
+      params.delete('view');
       const suffix = params.toString();
       window.history.replaceState({}, document.title, `${window.location.pathname}${suffix ? `?${suffix}` : ''}`);
     }
@@ -162,6 +163,11 @@ export const ConnectView: React.FC = () => {
               Este conector está planejado, mas a integração ainda não foi implementada. Nenhuma credencial será solicitada nesta fase.
             </div>
           )}
+          {selected.implementationStatus === 'partial' && (
+            <div className="alert-banner warning">
+              Este conector valida a credencial, mas a leitura e as ações externas ainda não estão integradas aos agentes AVENIQ.
+            </div>
+          )}
 
           {isGoogleOAuth && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -170,7 +176,7 @@ export const ConnectView: React.FC = () => {
               </p>
               {!selected.configuredOnServer && (
                 <div className="alert-banner warning">
-                  Configure no ambiente do servidor: <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code> e <code>GOOGLE_REDIRECT_URI</code>.
+                  Configure no ambiente do servidor: <code>{selected.envKeysRequired.join(', ')}</code>.
                 </div>
               )}
               <div className="row-inline">
@@ -243,11 +249,13 @@ export const ConnectView: React.FC = () => {
               ? 'Revogado'
               : planned
                 ? 'Em desenvolvimento'
-                : connector.configuredOnServer
-                  ? (connector.authType === 'public_api' ? 'Disponível para verificar' : 'Pronto para autenticar')
-                  : connector.supportsUserToken
-                    ? 'Aguardando token'
-                    : 'Credenciais pendentes';
+                : partial
+                  ? 'Implementação parcial · requer token'
+                  : connector.configuredOnServer
+                    ? (connector.authType === 'public_api' ? 'Disponível para verificar' : 'Pronto para autenticar')
+                    : connector.supportsUserToken
+                      ? 'Aguardando token'
+                      : 'Credenciais pendentes';
 
           return (
             <div key={connector.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
