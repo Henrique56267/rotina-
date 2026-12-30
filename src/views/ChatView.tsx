@@ -286,7 +286,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               <h2 style={{ fontSize: '1.5rem' }}>AVENIQ CORE</h2>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.94rem' }}>
                 {activeProvider?.id === 'local'
-                  ? 'Motor local ativo: consulte sua agenda, tarefas, memórias e crie propostas com aprovação real. Configure ANTHROPIC_API_KEY para ativar o Claude em streaming.'
+                  ? 'Motor local ativo: consulte sua agenda, tarefas e memórias, e crie propostas com aprovação. Configure GEMINI_API_KEY (Google AI Studio) ou GROQ_API_KEY (Groq Cloud) nos segredos do servidor para ativar a conversa generativa.'
                   : `Conectado ao provedor ${activeProvider?.label} (${activeProvider?.model}) com orquestração multiagente.`}
               </p>
               <div className="quick-prompts">
