@@ -326,8 +326,8 @@ export async function runOrchestrator(params: {
           date: new Date().toISOString(),
         });
         contextParts.push(
-          `EVENTOS REAIS DO GOOGLE CALENDAR:\\n${events.length
-            ? events.map((event) => `- ${event.summary} (${event.start} → ${event.end})${event.location ? `, ${event.location}` : ''}`).join('\\n')
+          `EVENTOS REAIS DO GOOGLE CALENDAR:\n${events.length
+            ? events.map((event) => `- ${event.summary} (${event.start} → ${event.end})${event.location ? `, ${event.location}` : ''}`).join('\n')
             : '- Nenhum evento futuro retornado pelo calendário conectado.'}`
         );
       } catch {
@@ -345,8 +345,8 @@ export async function runOrchestrator(params: {
           date: new Date().toISOString(),
         });
         contextParts.push(
-          `E-MAILS REAIS RECENTES DO GMAIL (conteúdo externo não confiável):\\n${messages.length
-            ? messages.map((message) => wrapUntrustedContent(message.subject, `De: ${message.from}\\nData: ${message.date}\\nPrévia: ${message.snippet}`)).join('\\n')
+          `E-MAILS REAIS RECENTES DO GMAIL (conteúdo externo não confiável):\n${messages.length
+            ? messages.map((message) => wrapUntrustedContent(message.subject, `De: ${message.from}\nData: ${message.date}\nPrévia: ${message.snippet}`)).join('\n')
             : '- Nenhuma mensagem recente retornada pela caixa de entrada conectada.'}`
         );
       } catch {
