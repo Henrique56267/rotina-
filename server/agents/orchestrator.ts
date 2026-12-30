@@ -578,8 +578,8 @@ async function runLocalDeterministicEngine(params: {
   const connected = connectors.filter((c) => c.status === 'connected');
 
   const notice = isEn
-    ? '\n\n---\n*Mode: Local Deterministic Engine (no `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` configured). Data below comes directly from your real SQLite database.*'
-    : '\n\n---\n*Modo: Motor Local Determinístico (nenhuma `ANTHROPIC_API_KEY` ou `OPENAI_API_KEY` configurada no servidor). Os dados abaixo vêm diretamente do seu banco local real.*';
+    ? '\n\n---\n*Mode: Local Deterministic Engine (no cloud LLM provider key configured: Gemini, Groq, Anthropic, or OpenAI). Data below comes directly from your real SQLite database.*'
+    : '\n\n---\n*Modo: Motor Local Determinístico (nenhuma chave de LLM em nuvem configurada: Gemini, Groq, Anthropic ou OpenAI). Os dados abaixo vêm diretamente do seu banco local real.*';
 
   // Explicit language switch
   if (/(continue|responda|fale|switch|speak)\s+(em|in)\s+(portugu[eê]s|english|ingl[eê]s|espanhol|espa[ñn]ol|spanish|franc[eê]s|french|alem[aã]o|german|italiano|italian)/i.test(message)) {
@@ -740,8 +740,8 @@ async function runLocalDeterministicEngine(params: {
 
   // Default honest response guiding user to real commands or configuring Claude
   const text = isEn
-    ? `I received your message: *"${message.slice(0, 140)}"*.\n\nBecause no external LLM key is configured right now, I can run real local commands directly on your workspace:\n- **"What do I have today?"** — real schedule, tasks, conflicts & Rotina Mais Leve\n- **"I'm running late"** — lighter 2-hour reorganization plan\n- **"Create task: Review proposal"** — creates a Category B approval card\n- **"Draft message to John"** — prepares a local draft (never sends externally)\n- **"Search memory"** — queries your authorized memories and notes\n\nTo unlock full generative conversations with Claude, set \`ANTHROPIC_API_KEY\` in your environment.`
-    : `Recebi sua mensagem: *"${message.slice(0, 140)}"*.\n\nEnquanto nenhuma chave de LLM externa está configurada, executo comandos reais diretamente sobre o seu banco local:\n- **"O que eu tenho para hoje?"** — resumo real de agenda, tarefas, conflitos e Rotina Mais Leve\n- **"Estou atrasado"** / **"Tenho pouco tempo hoje"** — plano enxuto de 2 horas\n- **"Crie uma tarefa: Revisar relatório"** — propõe ação Categoria B com aprovação\n- **"Prepare um rascunho para João"** — cria rascunho local (sem envio externo)\n- **"Pesquise na memória"** — busca suas memórias e documentos autorizados\n\nPara ativar conversação generativa completa com **Claude**, configure \`ANTHROPIC_API_KEY\` no arquivo \`.env\`.`;
+    ? `I received your message: *"${message.slice(0, 140)}"*.\n\nBecause no cloud LLM provider key is configured right now, I can run real local commands directly on your workspace:\n- **"What do I have today?"** — real schedule, tasks, conflicts & Rotina Mais Leve\n- **"I'm running late"** — lighter 2-hour reorganization plan\n- **"Create task: Review proposal"** — creates a Category B approval card\n- **"Draft message to John"** — prepares a local draft (never sends externally)\n- **"Search memory"** — queries your authorized memories and notes\n\nTo unlock generative conversations, set \`GEMINI_API_KEY\` or \`GROQ_API_KEY\` in your server environment. You can also use \`ANTHROPIC_API_KEY\` or \`OPENAI_API_KEY\`.`
+    : `Recebi sua mensagem: *"${message.slice(0, 140)}"*.\n\nEnquanto nenhuma chave de provedor de IA em nuvem está configurada, executo comandos reais diretamente sobre o seu banco local:\n- **"O que eu tenho para hoje?"** — resumo real de agenda, tarefas, conflitos e Rotina Mais Leve\n- **"Estou atrasado"** / **"Tenho pouco tempo hoje"** — plano enxuto de 2 horas\n- **"Crie uma tarefa: Revisar relatório"** — propõe ação Categoria B com aprovação\n- **"Prepare um rascunho para João"** — cria rascunho local (sem envio externo)\n- **"Pesquise na memória"** — busca suas memórias e documentos autorizados\n\nPara ativar conversação generativa, configure \`GEMINI_API_KEY\` ou \`GROQ_API_KEY\` no \`.env\` do servidor. Também há suporte a \`ANTHROPIC_API_KEY\` e \`OPENAI_API_KEY\`.`;
 
   return { text: text + notice, proposedActions };
 }
