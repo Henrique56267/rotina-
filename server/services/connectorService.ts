@@ -334,6 +334,10 @@ export async function connectAndVerify(
   const def = getConnectorDef(connectorId);
   if (!def) throw new Error('Unknown connector');
 
+  if (def.supportsUserToken && connectorId !== 'open_meteo' && !config.hasPersistentEncryptionKey) {
+    throw new Error('Configure AVENIQ_ENCRYPTION_KEY persistente antes de armazenar credenciais externas. Gere com: openssl rand -hex 32.');
+  }
+
   const db = getDb();
   const now = new Date().toISOString();
 
