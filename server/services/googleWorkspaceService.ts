@@ -196,7 +196,7 @@ export async function completeGoogleOAuth(
 
   let accountLabel = 'Conta Google';
   const verifyUrl = pending.connector_id === 'google_calendar'
-    ? 'https://www.googleapis.com/calendar/v3/calendars/primary'
+    ? 'https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=1'
     : 'https://gmail.googleapis.com/gmail/v1/users/me/profile';
   const verifyResponse = await fetch(verifyUrl, {
     headers: { Authorization: `Bearer ${tokens.access_token}` },
@@ -207,7 +207,7 @@ export async function completeGoogleOAuth(
   }
   const verified = await verifyResponse.json() as { id?: string; summary?: string; emailAddress?: string };
   accountLabel = pending.connector_id === 'google_calendar'
-    ? (verified.summary || verified.id || 'Google Calendar')
+    ? 'Google Calendar'
     : (verified.emailAddress || 'Conta Gmail');
 
   saveGoogleConnection(pending.user_id, pending.connector_id, accountLabel, scopes, tokens);
