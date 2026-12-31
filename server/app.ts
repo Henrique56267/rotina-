@@ -24,11 +24,16 @@ function isAllowedOrigin(origin: string | undefined): boolean {
 
   try {
     const parsed = new URL(origin);
+    const hostname = parsed.hostname.toLowerCase().replace(/\\.$/, '');
     const isLocalVite = parsed.protocol === 'http:' &&
-      ['localhost', '127.0.0.1'].includes(parsed.hostname) &&
+      ['localhost', '127.0.0.1'].includes(hostname) &&
       /^51[0-9]{2}$/.test(parsed.port);
+    // Codespaces forwards each port using a subdomain under github.dev.
+    // Matching the trusted suffix supports both the base Codespace URL and
+    // port-specific hosts such as <codespace>-5174.app.github.dev.
     const isCodespacesForwardedPort = parsed.protocol === 'https:' &&
-      /^[a-z0-9-]+(?:-\d+\.app)?\.github\.dev$/i.test(parsed.hostname);
+      hostname !== 'github.dev' &&
+      hostname.endsWith('.github.dev');
     return isLocalVite || isCodespacesForwardedPort;
   } catch {
     return false;
@@ -47,7 +52,7 @@ export function createApp() {
           callback(null, true);
           return;
         }
-        callback(new Error('Origin não permitido pela política CORS da AVENIQ.'));
+        callback(new Error(`Origin não permitido pela política CORS da AVENIQ (origem recebida: ${origin || 'ausente'}).`));
       },
       credentials: true,
     })
