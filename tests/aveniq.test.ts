@@ -141,6 +141,21 @@ describe('API Auth, Isolation & Core Flows', () => {
     assert.equal(response.headers.get('access-control-allow-origin'), 'http://localhost:5174');
   });
 
+  it('allows forwarded GitHub Codespaces origins through CORS in development', async () => {
+    const origins = [
+      'https://vigilant-rotary-phone-7v5pqr759jrxcrxxq.github.dev',
+      'https://vigilant-rotary-phone-7v5pqr759jrxcrxxq-5174.app.github.dev',
+      'https://vigilant-rotary-phone-7v5pqr759jrxcrxxq-3001.app.github.dev',
+    ];
+    for (const origin of origins) {
+      const response = await fetch(`${baseUrl}/api/health`, {
+        headers: { Origin: origin },
+      });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('access-control-allow-origin'), origin);
+    }
+  });
+
   it('registers two isolated users and enforces data isolation', async () => {
     const resA = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
