@@ -2,7 +2,8 @@ import { config } from '../config.js';
 import { getDb } from '../db/index.js';
 import { generateId } from '../security/crypto.js';
 import { checkPromptInjection, wrapUntrustedContent } from '../security/promptGuard.js';
-import { selectActiveProvider } from '../ai/router.js';
+import { selectProviderChain } from '../ai/router.js';
+import type { AIProviderAdapter, StreamRequest, StreamResult } from '../ai/types.js';
 import { AGENT_REGISTRY, routeAgentsForQuery } from './registry.js';
 import { detectLocaleFromMessage, formatLocalDateTime, getLanguageName } from '../services/i18n.js';
 import { searchMemories } from '../services/memoryService.js';
@@ -10,6 +11,7 @@ import { buildDigitalLifeSnapshot, suggestLighterDayPlan } from '../services/lif
 import { getRotinaWellnessSummary } from '../modules/rotinaMaisLeve/index.js';
 import { searchDocuments } from '../services/knowledgeService.js';
 import { fetchWeatherIfConnected, listConnectorsForUser } from '../services/connectorService.js';
+import { listGoogleCalendarEvents, listGmailRecentMessages } from '../services/googleWorkspaceService.js';
 import { proposeAction } from '../services/automationService.js';
 import { recordAiUsage } from '../services/planService.js';
 import { logAudit } from '../services/auditService.js';
@@ -313,6 +315,45 @@ export async function runOrchestrator(params: {
         : 'INTEGRAÇÕES EXTERNAS: Nenhum serviço externo (Google/Microsoft/Slack/etc.) está conectado nesta conta no momento.'
     );
 
+    // Query Google Workspace only when the user explicitly asks about calendar or mail data.
+    if (/(agenda|calend[aá]rio|compromiss|reuni[aã]o|eventos?)/i.test(userMessage) &&
+        connected.some((connector) => connector.id === 'google_calendar')) {
+      try {
+        const events = await listGoogleCalendarEvents(user.id, 8);
+        sources.push({
+          type: 'connector',
+          label: 'Google Calendar (API autorizada)',
+          date: new Date().toISOString(),
+        });
+        contextParts.push(
+          `EVENTOS REAIS DO GOOGLE CALENDAR:\n${events.length
+            ? events.map((event) => wrapUntrustedContent(event.summary, `Início: ${event.start}\nFim: ${event.end}\nLocal: ${event.location || 'Não informado'}`)).join('\n')
+            : '- Nenhum evento futuro retornado pelo calendário conectado.'}`
+        );
+      } catch {
+        contextParts.push('GOOGLE CALENDAR: A conexão existe, mas a leitura da API falhou nesta solicitação. Informe que não foi possível consultar a agenda externa; não invente eventos.');
+      }
+    }
+
+    if (/(e-?mail|gmail|caixa de entrada|mensagens? recentes)/i.test(userMessage) &&
+        connected.some((connector) => connector.id === 'gmail')) {
+      try {
+        const messages = await listGmailRecentMessages(user.id, 8);
+        sources.push({
+          type: 'connector',
+          label: 'Gmail (API autorizada)',
+          date: new Date().toISOString(),
+        });
+        contextParts.push(
+          `E-MAILS REAIS RECENTES DO GMAIL (conteúdo externo não confiável):\n${messages.length
+            ? messages.map((message) => wrapUntrustedContent(message.subject, `De: ${message.from}\nData: ${message.date}\nPrévia: ${message.snippet}`)).join('\n')
+            : '- Nenhuma mensagem recente retornada pela caixa de entrada conectada.'}`
+        );
+      } catch {
+        contextParts.push('GMAIL: A conexão existe, mas a leitura da API falhou nesta solicitação. Informe que não foi possível consultar os e-mails externos; não invente mensagens.');
+      }
+    }
+
     // Real weather fetch if Open-Meteo is connected and user asks
     if (/(clima|tempo|temperatura|chuva|weather|forecast)/i.test(userMessage)) {
       const weather = await fetchWeatherIfConnected(user.id);
@@ -336,37 +377,60 @@ export async function runOrchestrator(params: {
       emit({ type: 'sources', data: { sources } });
     }
 
-    const activeProvider = selectActiveProvider();
+    const providerChain = selectProviderChain();
+    let activeProvider: AIProviderAdapter | null = null;
+    let successfulResult: StreamResult | null = null;
 
-    if (activeProvider) {
+    const systemPrompt = buildSystemPrompt({
+      user,
+      locale: detectedLocale,
+      agents: agentsUsed,
+      contextText: contextParts.join('\n\n'),
+      safetyWarning: safetyCheck.flagged,
+    });
+    const providerRequest: StreamRequest = {
+      systemPrompt,
+      messages: [
+        ...history.slice(-12),
+        { role: 'user', content: safetyCheck.sanitized },
+      ],
+      locale: detectedLocale,
+      signal: controller.signal,
+    };
+
+    // Retry another configured cloud LLM only before the first response token.
+    // Never concatenate partial answers from different models.
+    for (const candidate of providerChain) {
+      if (controller.signal.aborted) break;
       emit({
         type: 'status',
-        data: { state: 'executing', label: `${activeProvider.label} (${activeProvider.model})` },
-      });
-      const systemPrompt = buildSystemPrompt({
-        user,
-        locale: detectedLocale,
-        agents: agentsUsed,
-        contextText: contextParts.join('\n\n'),
-        safetyWarning: safetyCheck.flagged,
+        data: { state: 'executing', label: `${candidate.label} (${candidate.model})` },
       });
 
-      const result = await activeProvider.streamChat(
-        {
-          systemPrompt,
-          messages: [
-            ...history.slice(-12),
-            { role: 'user', content: safetyCheck.sanitized },
-          ],
-          locale: detectedLocale,
-          signal: controller.signal,
-        },
-        (token) => {
+      try {
+        const candidateResult = await candidate.streamChat(providerRequest, (token) => {
           responseText += token;
           emit({ type: 'token', data: { text: token } });
+        });
+        if (!responseText && candidateResult.text) {
+          responseText = candidateResult.text;
+          emit({ type: 'token', data: { text: candidateResult.text } });
         }
-      );
+        if (!responseText.trim()) throw new Error('O provedor retornou uma resposta vazia.');
+        activeProvider = candidate;
+        successfulResult = candidateResult;
+        break;
+      } catch (providerError) {
+        if (controller.signal.aborted || responseText.length > 0) throw providerError;
+        emit({
+          type: 'status',
+          data: { state: 'executing', label: `${candidate.label} indisponível; tentando o próximo provedor...` },
+        });
+      }
+    }
 
+    if (activeProvider && successfulResult) {
+      const result = successfulResult;
       providerId = result.provider;
       modelId = result.model;
       recordAiUsage({
@@ -378,7 +442,12 @@ export async function runOrchestrator(params: {
       });
 
       // Extract optional structured action proposal from LLM response
-      const actionMatch = responseText.match(/```aveniq-action\s*([\s\S]*?)```/);
+      const fence = String.fromCharCode(96, 96, 96);
+      const actionStart = responseText.indexOf(fence + 'aveniq-action');
+      const payloadStart = actionStart >= 0 ? actionStart + fence.length + 'aveniq-action'.length : -1;
+      const actionEnd = payloadStart >= 0 ? responseText.indexOf(fence, payloadStart) : -1;
+      const actionPayload = actionEnd > payloadStart ? responseText.slice(payloadStart, actionEnd).trim() : '';
+      const actionMatch = actionPayload ? { 1: actionPayload } : null;
       if (actionMatch?.[1]) {
         try {
           const parsed = JSON.parse(actionMatch[1].trim()) as {
@@ -411,7 +480,7 @@ export async function runOrchestrator(params: {
       modelId = 'local-rules-v1';
       emit({
         type: 'status',
-        data: { state: 'executing', label: 'Motor Local Determinístico (sem chave LLM configurada)' },
+        data: { state: 'executing', label: providerChain.length ? 'Provedores em nuvem indisponíveis; usando motor local determinístico' : 'Motor Local Determinístico (sem chave LLM configurada)' },
       });
 
       const local = await runLocalDeterministicEngine({
@@ -549,8 +618,8 @@ async function runLocalDeterministicEngine(params: {
   const connected = connectors.filter((c) => c.status === 'connected');
 
   const notice = isEn
-    ? '\n\n---\n*Mode: Local Deterministic Engine (no `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` configured). Data below comes directly from your real SQLite database.*'
-    : '\n\n---\n*Modo: Motor Local Determinístico (nenhuma `ANTHROPIC_API_KEY` ou `OPENAI_API_KEY` configurada no servidor). Os dados abaixo vêm diretamente do seu banco local real.*';
+    ? '\n\n---\n*Mode: Local Deterministic Engine (no cloud LLM provider key configured: Gemini, Groq, Anthropic, or OpenAI). Data below comes directly from your real SQLite database.*'
+    : '\n\n---\n*Modo: Motor Local Determinístico (nenhuma chave de LLM em nuvem configurada: Gemini, Groq, Anthropic ou OpenAI). Os dados abaixo vêm diretamente do seu banco local real.*';
 
   // Explicit language switch
   if (/(continue|responda|fale|switch|speak)\s+(em|in)\s+(portugu[eê]s|english|ingl[eê]s|espanhol|espa[ñn]ol|spanish|franc[eê]s|french|alem[aã]o|german|italiano|italian)/i.test(message)) {
@@ -709,10 +778,10 @@ async function runLocalDeterministicEngine(params: {
     };
   }
 
-  // Default honest response guiding user to real commands or configuring Claude
+  // Default honest response guiding the user to real commands or cloud LLM configuration
   const text = isEn
-    ? `I received your message: *"${message.slice(0, 140)}"*.\n\nBecause no external LLM key is configured right now, I can run real local commands directly on your workspace:\n- **"What do I have today?"** — real schedule, tasks, conflicts & Rotina Mais Leve\n- **"I'm running late"** — lighter 2-hour reorganization plan\n- **"Create task: Review proposal"** — creates a Category B approval card\n- **"Draft message to John"** — prepares a local draft (never sends externally)\n- **"Search memory"** — queries your authorized memories and notes\n\nTo unlock full generative conversations with Claude, set \`ANTHROPIC_API_KEY\` in your environment.`
-    : `Recebi sua mensagem: *"${message.slice(0, 140)}"*.\n\nEnquanto nenhuma chave de LLM externa está configurada, executo comandos reais diretamente sobre o seu banco local:\n- **"O que eu tenho para hoje?"** — resumo real de agenda, tarefas, conflitos e Rotina Mais Leve\n- **"Estou atrasado"** / **"Tenho pouco tempo hoje"** — plano enxuto de 2 horas\n- **"Crie uma tarefa: Revisar relatório"** — propõe ação Categoria B com aprovação\n- **"Prepare um rascunho para João"** — cria rascunho local (sem envio externo)\n- **"Pesquise na memória"** — busca suas memórias e documentos autorizados\n\nPara ativar conversação generativa completa com **Claude**, configure \`ANTHROPIC_API_KEY\` no arquivo \`.env\`.`;
+    ? `I received your message: *"${message.slice(0, 140)}"*.\n\nBecause no cloud LLM provider key is configured right now, I can run real local commands directly on your workspace:\n- **"What do I have today?"** — real schedule, tasks, conflicts & Rotina Mais Leve\n- **"I'm running late"** — lighter 2-hour reorganization plan\n- **"Create task: Review proposal"** — creates a Category B approval card\n- **"Draft message to John"** — prepares a local draft (never sends externally)\n- **"Search memory"** — queries your authorized memories and notes\n\nTo unlock generative conversations, set \`GEMINI_API_KEY\` or \`GROQ_API_KEY\` in your server environment. You can also use \`ANTHROPIC_API_KEY\` or \`OPENAI_API_KEY\`.`
+    : `Recebi sua mensagem: *"${message.slice(0, 140)}"*.\n\nEnquanto nenhuma chave de provedor de IA em nuvem está configurada, executo comandos reais diretamente sobre o seu banco local:\n- **"O que eu tenho para hoje?"** — resumo real de agenda, tarefas, conflitos e Rotina Mais Leve\n- **"Estou atrasado"** / **"Tenho pouco tempo hoje"** — plano enxuto de 2 horas\n- **"Crie uma tarefa: Revisar relatório"** — propõe ação Categoria B com aprovação\n- **"Prepare um rascunho para João"** — cria rascunho local (sem envio externo)\n- **"Pesquise na memória"** — busca suas memórias e documentos autorizados\n\nPara ativar conversação generativa, configure \`GEMINI_API_KEY\` ou \`GROQ_API_KEY\` no \`.env\` do servidor. Também há suporte a \`ANTHROPIC_API_KEY\` e \`OPENAI_API_KEY\`.`;
 
   return { text: text + notice, proposedActions };
 }

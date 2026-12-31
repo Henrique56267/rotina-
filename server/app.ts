@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -17,6 +18,28 @@ import { privacyRouter } from './routes/privacy.js';
 import { settingsRouter } from './routes/settings.js';
 import { getProviderStatuses } from './ai/router.js';
 
+function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin || origin === config.appOrigin) return true;
+  if (config.isProduction) return false;
+
+  try {
+    const parsed = new URL(origin);
+    const hostname = parsed.hostname.toLowerCase();
+    const isLocalVite = parsed.protocol === 'http:' &&
+      ['localhost', '127.0.0.1'].includes(hostname) &&
+      /^51[0-9]{2}$/.test(parsed.port);
+    // Codespaces forwards each port using a subdomain under github.dev.
+    // Matching the trusted suffix supports both the base Codespace URL and
+    // port-specific hosts such as <codespace>-5174.app.github.dev.
+    const isCodespacesForwardedPort = parsed.protocol === 'https:' &&
+      hostname !== 'github.dev' &&
+      hostname.endsWith('.github.dev');
+    return isLocalVite || isCodespacesForwardedPort;
+  } catch {
+    return false;
+  }
+}
+
 export function createApp() {
   getDb();
   const app = express();
@@ -24,7 +47,13 @@ export function createApp() {
   app.disable('x-powered-by');
   app.use(
     cors({
-      origin: config.appOrigin,
+      origin(origin, callback) {
+        if (isAllowedOrigin(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error(`Origin não permitido pela política CORS da AVENIQ (origem recebida: ${origin || 'ausente'}).`));
+      },
       credentials: true,
     })
   );
@@ -74,9 +103,20 @@ export function createApp() {
     });
   }
 
-  app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    console.error('[AVENIQ] Unhandled error:', err);
-    res.status(500).json({ error: 'Erro interno do servidor.' });
+  app.use((err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const errorId = randomUUID();
+    const detail = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof Error ? err.stack : undefined;
+    console.error(
+      `[AVENIQ] ${req.method} ${req.originalUrl} failed (errorId=${errorId}):`,
+      stack || detail
+    );
+
+    res.status(500).json({
+      error: 'Erro interno do servidor.',
+      errorId,
+      ...(config.isProduction ? {} : { detail }),
+    });
   });
 
   return app;
