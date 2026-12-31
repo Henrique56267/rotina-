@@ -24,7 +24,7 @@ function isAllowedOrigin(origin: string | undefined): boolean {
 
   try {
     const parsed = new URL(origin);
-    const hostname = parsed.hostname.toLowerCase().replace(/\\.$/, '');
+    const hostname = parsed.hostname.toLowerCase();
     const isLocalVite = parsed.protocol === 'http:' &&
       ['localhost', '127.0.0.1'].includes(hostname) &&
       /^51[0-9]{2}$/.test(parsed.port);
